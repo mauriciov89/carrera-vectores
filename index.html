@@ -98,6 +98,16 @@ th,td{padding:4px 10px;text-align:left;border-bottom:1px solid var(--line);white
 th{font-weight:600}
 td.x{color:var(--bad)}
 ol.rules{margin:0;padding-left:22px}
+.win{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(8,20,40,.55)}
+.wcard{position:relative;width:min(420px,100%);background:var(--paper);color:var(--ink);border-radius:16px;padding:44px 24px 22px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);overflow:hidden;animation:pop .35s ease-out}
+.wcard .flag{position:absolute;left:0;right:0;top:0;height:22px;background:repeating-conic-gradient(var(--wall) 0 25%,var(--paper) 0 50%) 0 0/22px 22px}
+.wdot{width:56px;height:56px;border-radius:50%;margin:6px auto 10px;background:var(--c);display:grid;place-items:center;color:var(--paper);font:700 28px/1 Inter,sans-serif}
+.wcard h2{font-size:clamp(34px,8vw,46px);margin:0 0 6px}
+.wcard p{margin:0;color:var(--soft)}
+.wcard .acts{justify-content:center;margin-top:20px}
+.wcard .acts button{flex:0 1 auto}
+@keyframes pop{from{transform:scale(.85);opacity:0}}
+@media(prefers-reduced-motion:reduce){.wcard{animation:none}}
 .net{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .net h3{margin-top:4px}
 .salarow{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:12px 0}
@@ -206,6 +216,10 @@ ol.rules li{margin-bottom:8px}
 
  </div>
 </main>
+<div id="win" class="win" hidden role="dialog" aria-modal="true" aria-labelledby="wt">
+ <div class="wcard"><div class="flag"></div><div class="wdot" id="wdot"></div><h2 id="wt"></h2><p id="ws"></p>
+  <div class="acts"><button id="wre" class="primary" type="button">Jugar otra vez</button><button id="wx" type="button">Cerrar</button></div></div>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -447,7 +461,23 @@ function buildSetup(){
  $('np').value=String(setup.n);
  $('prows').innerHTML=setup.players.slice(0,setup.n).map((p,i)=>`<div class="prow"><span class="dot" style="--c:${C(i)}"></span><input id="n${i}" aria-label="Nombre del jugador ${i+1}" value="${esc(p.name)}" maxlength="16"><select id="c${i}" aria-label="Tipo del jugador ${i+1}"><option value="h"${p.cpu?'':' selected'}>Persona</option><option value="c"${p.cpu?' selected':''}>Computadora</option></select></div>`).join('')}
 
-function update(){draw();panel();netUI();broadcast();tick();persist()}
+let winSeen=null;
+const winKey=()=>S.phase==='over'?JSON.stringify([S.winners||[],S.players.map(p=>p.path.length)]):null;
+function showWin(){const k=winKey(),w=$('win');if(!k){w.hidden=true;return}if(k===winSeen)return;winSeen=k;
+ const wi=S.players.findIndex(p=>S.winners&&S.winners[0]===p.name),pl=S.players[wi];
+ $('wdot').style.setProperty('--c',wi<0?'var(--soft)':C(wi));$('wdot').textContent=pl?(pl.name[0]||'?'):'–';
+ $('wt').textContent=pl?`¡Ganó ${pl.name}!`:'Nadie gana';
+ $('ws').textContent=pl?`Cruzó la meta primero, en ${pl.path.length-1} movimientos.`:'Todos quedaron eliminados.';
+ $('wre').hidden=!!(net&&net.role==='guest');w.hidden=false;$('wx').focus()}
+function closeWin(){$('win').hidden=true}
+function rematch(){if(net&&net.role==='guest')return;clearTimeout(timer);
+ S={track:S.track,phase:'place',turn:0,round:1,players:S.players.map(p=>({name:p.name,cpu:p.cpu,tok:p.tok||null,path:[],out:null,fin:null})),msg:''};
+ hist=[];setTrack(S.track);S.msg=`${cur().name}: elige tu punto en la línea de salida.`;closeWin();update()}
+$('wx').addEventListener('click',closeWin);
+$('wre').addEventListener('click',rematch);
+$('win').addEventListener('click',e=>{if(e.target.id==='win')closeWin()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('win').hidden)closeWin()});
+function update(){draw();panel();showWin();netUI();broadcast();tick();persist()}
 
 /* ---------- multijugador (sala en vivo) ---------- */
 const ART=location.origin+location.pathname;
@@ -588,7 +618,7 @@ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeEl
 
 function start(d){
  d=d||{};S=d.S||sample();hist=d.hist||[];setup=d.setup||defSetup();
- setTrack(S.track);buildSetup();update();readHash();
+ setTrack(S.track);buildSetup();winSeen=winKey();update();readHash();
  if(d.net&&d.net.code)connect(d.net.code,d.net.role,d.net.name,12)}
 let saved={};try{saved=JSON.parse(localStorage.getItem('rv-state')||'{}')||{}}catch(e){}
 start(saved);
