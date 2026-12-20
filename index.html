@@ -124,7 +124,8 @@ ol.rules{margin:0;padding-left:22px}
 ol.rules li{margin-bottom:8px}
 .rules-card p{margin:0 0 10px}
 .opt{cursor:pointer}
-.opt .pv{opacity:0}
+.opt .pv{opacity:0;pointer-events:none}
+.opt .mk{pointer-events:none}
 .opt:hover .pv,.opt.arm .pv{opacity:.9}
 .cpu .opt{pointer-events:none}
 .sp{cursor:pointer}
@@ -413,11 +414,11 @@ function draw(){
  let optsHtml='';
  if(racing){const pl=cur(),i=S.turn,c=C(i),p=last(pl.path),v=vel(pl),ops=options();
   if(!pl.off&&(v[0]||v[1]))o.push(`<line x1="${p[0]}" y1="${Y(p[1])}" x2="${p[0]+v[0]}" y2="${Y(p[1]+v[1])}" style="stroke:${c}" stroke-width=".08" stroke-dasharray=".2 .2" opacity=".55"/><rect x="${p[0]+v[0]-.18}" y="${Y(p[1]+v[1])-.18}" width=".36" height=".36" fill="none" style="stroke:${c}" stroke-width=".06" opacity=".6"/>`);
-  ops.forEach((op,k)=>{if(op.kind==='zero')return;if(op.kind==='blk'){optsHtml+=`<circle cx="${op.q[0]}" cy="${Y(op.q[1])}" r=".12" style="fill:var(--soft)" opacity=".6"/>`;return}const [qx,qy]=op.q,bad=op.kind==='off'||op.kind==='hit',sc=bad?'var(--bad)':c;
+  ops.forEach((op,k)=>{if(op.kind==='zero')return;if(op.kind==='blk'){optsHtml+=`<circle cx="${op.q[0]}" cy="${Y(op.q[1])}" r=".12" style="fill:var(--soft);pointer-events:none" opacity=".6"/>`;return}const [qx,qy]=op.q,bad=op.kind==='off'||op.kind==='hit',sc=bad?'var(--bad)':c;
    optsHtml+=`<g class="opt${S.arm===k?' arm':''}" data-o="${k}"><line class="pv" x1="${p[0]}" y1="${Y(p[1])}" x2="${qx}" y2="${Y(qy)}" style="stroke:${sc}" stroke-width=".12" stroke-dasharray="${bad?'.3 .2':'none'}"/>`+
    (bad?`<path d="M${qx-.22} ${Y(qy)-.22}l.44 .44m0 -.44l-.44 .44" style="stroke:var(--bad)" stroke-width=".11" stroke-linecap="round"/>`
        :`<circle cx="${qx}" cy="${Y(qy)}" r=".3" style="fill:var(--paper);stroke:${c}" stroke-width="${op.kind==='fin'?.18:.1}"/>`)+
-   (same(S.hint,op.q)?`<circle cx="${qx}" cy="${Y(qy)}" r=".62" fill="none" style="stroke:var(--focus)" stroke-width=".14" class="pulse"/>`:'')+
+   (same(S.hint,op.q)?`<circle cx="${qx}" cy="${Y(qy)}" r=".62" fill="none" style="stroke:var(--focus)" stroke-width=".14" class="pulse mk"/>`:'')+
    `<circle cx="${qx}" cy="${Y(qy)}" r=".5" fill="transparent"/></g>`})}
  // fichas encima
  S.players.forEach((pl,i)=>{if(!pl.path.length)return;const [x,y]=last(pl.path),c=C(i),now=(racing||S.phase==='place')&&i===S.turn&&!pl.out;
@@ -462,7 +463,7 @@ function buildSetup(){
  $('prows').innerHTML=setup.players.slice(0,setup.n).map((p,i)=>`<div class="prow"><span class="dot" style="--c:${C(i)}"></span><input id="n${i}" aria-label="Nombre del jugador ${i+1}" value="${esc(p.name)}" maxlength="16"><select id="c${i}" aria-label="Tipo del jugador ${i+1}"><option value="h"${p.cpu?'':' selected'}>Persona</option><option value="c"${p.cpu?' selected':''}>Computadora</option></select></div>`).join('')}
 
 let winSeen=null;
-const winKey=()=>S.phase==='over'?JSON.stringify([S.winners||[],S.players.map(p=>p.path.length)]):null;
+const winKey=()=>S.phase==='over'?(S.endId||'x'):null;
 function showWin(){const k=winKey(),w=$('win');if(!k){w.hidden=true;return}if(k===winSeen)return;winSeen=k;
  const wi=S.players.findIndex(p=>S.winners&&S.winners[0]===p.name),pl=S.players[wi];
  $('wdot').style.setProperty('--c',wi<0?'var(--soft)':C(wi));$('wdot').textContent=pl?(pl.name[0]||'?'):'–';
@@ -477,7 +478,7 @@ $('wx').addEventListener('click',closeWin);
 $('wre').addEventListener('click',rematch);
 $('win').addEventListener('click',e=>{if(e.target.id==='win')closeWin()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('win').hidden)closeWin()});
-function update(){draw();panel();showWin();netUI();broadcast();tick();persist()}
+function update(){if(S.phase==='over'&&!S.endId)S.endId=rid(8);draw();panel();showWin();netUI();broadcast();tick();persist()}
 
 /* ---------- multijugador (sala en vivo) ---------- */
 const ART=location.origin+location.pathname;
@@ -489,7 +490,7 @@ function mine(pl){if(!pl||pl.cpu)return false;if(!net)return true;if(net.role===
 const setNet=t=>{$('netmsg').textContent=t||''};
 const clean=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,'').trim().slice(0,n);
 const r3=x=>Math.round(x*1000)/1000;
-function pack(){const b={track:S.track,phase:S.phase,turn:S.turn,round:S.round,msg:clean(S.msg,160),winners:S.winners||null,
+function pack(){const b={endId:S.endId||null,track:S.track,phase:S.phase,turn:S.turn,round:S.round,msg:clean(S.msg,160),winners:S.winners||null,
   players:S.players.map(p=>({name:p.name,cpu:!!p.cpu,tok:p.tok||null,path:p.path.flat(),out:p.out?{why:p.out.why,to:p.out.to}:null,fin:p.fin?{over:r3(p.fin.over)}:null,off:p.off?{E:p.off.E.map(r3)}:null,tags:p.tags||null}))};
  if(JSON.stringify(b).length>3500){b.msg='';b.players.forEach(p=>p.tags=null)}return b}
 function unpack(g){const num=v=>Number.isFinite(+v)?+v:0,pt=a=>Array.isArray(a)?[num(a[0]),num(a[1])]:[0,0];
@@ -497,7 +498,7 @@ function unpack(g){const num=v=>Number.isFinite(+v)?+v:0,pt=a=>Array.isArray(a)?
   const tags={};if(p.tags&&typeof p.tags==='object')for(const k in p.tags)if(/^\d+$/.test(k))tags[k]=p.tags[k]==='regresa'?'regresa':'fuera';
   return{name:clean(p.name,16)||'Jugador',cpu:!!p.cpu,tok:p.tok?clean(p.tok,20):null,path,out:p.out?{why:'hit',to:pt(p.out.to)}:null,fin:p.fin?{over:num(p.fin.over)}:null,off:p.off?{E:pt(p.off.E)}:null,tags}});
  const ph=['place','race','over'].includes(g.phase)?g.phase:'race';
- return{track:TRACKS.some(t=>t.id===g.track)?g.track:'horquilla',phase:players.length?ph:'over',turn:Math.min(Math.max(0,num(g.turn)|0),Math.max(0,players.length-1)),round:num(g.round)|0,msg:clean(g.msg,160),winners:Array.isArray(g.winners)?g.winners.map(w=>clean(w,16)):null,players,v:num(g.v)}}
+ return{track:TRACKS.some(t=>t.id===g.track)?g.track:'horquilla',phase:players.length?ph:'over',turn:Math.min(Math.max(0,num(g.turn)|0),Math.max(0,players.length-1)),round:num(g.round)|0,msg:clean(g.msg,160),winners:Array.isArray(g.winners)?g.winners.map(w=>clean(w,16)):null,players,v:num(g.v),endId:g.endId?clean(g.endId,12):null}}
 /* Sala con PeerJS: la pantalla anfitriona es un "peer" con id fijo (prefijo + código) y cada celular se conecta directo a ella.
    Imita la forma de una sala: presence() comparte el estado propio, onPeers() entrega el de todos. */
 function peerRoom(code,role){return new Promise((resolve,reject)=>{
