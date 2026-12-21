@@ -76,7 +76,7 @@ button:disabled{opacity:.35;cursor:default}
 .note{font-size:13px;color:var(--soft);margin:8px 0 0}
 .lower{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;margin-top:20px}
 @media(max-width:920px){.lower{grid-template-columns:minmax(0,1fr)}}
-.tracks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.tracks{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-bottom:12px}
 .tracks button{padding:6px;display:grid;gap:2px;justify-items:center;font-size:14px;height:auto}
 .tracks button[aria-pressed=true]{border:2px solid var(--hd);background:color-mix(in srgb,var(--hd) 10%,var(--paper))}
 .tracks svg{width:100%;height:auto}
@@ -214,6 +214,7 @@ ol.rules li{margin-bottom:8px}
         <div id="qr"></div>
         <div><div class="code" id="code"></div><p class="note">Escanea el código QR, o abre la página y escribe este código en «Unirse a una sala».</p><p class="link" id="link"></p></div>
        </div>
+       <p id="pista" style="margin:0 0 12px"></p>
        <h3>Conectados</h3>
        <ul class="pl" id="lob"></ul>
        <label class="inl" for="mejuego" style="margin-top:12px"><input type="checkbox" id="mejuego" style="width:20px;height:20px"> También juego desde esta pantalla (con el nombre del jugador 1)</label>
@@ -266,7 +267,13 @@ const TRACKS=[
   start:{a:[3,1],b:[3,9]},finish:{a:[35,21],b:[35,29],n:[1,0]},lab:{s:[3,.05],f:[35,29.35]}},
  {id:'gancho',name:'Gancho',
   outer:[[38,1],...arc(18,15,14,-90,-270,10),[38,29],[38,21],...arc(18,15,6,90,270,15),[38,9]],
-  start:{a:[35,1],b:[35,9]},finish:{a:[35,21],b:[35,29],n:[1,0]},lab:{s:[35,.05],f:[35,29.35]}}
+  start:{a:[35,1],b:[35,9]},finish:{a:[35,21],b:[35,29],n:[1,0]},lab:{s:[35,.05],f:[35,29.35]}},
+ {id:'serpentina',name:'Serpentina',
+  outer:[[1,1],[36,1],[39,4],[39,26],[36,29],[25,29],...arc(24,14,1,0,-180,30),[23,29],[9,29],...arc(8,14,1,0,-180,30),[7,29],[1,29],[1,11],[4,8],[15,8],...arc(16,23,1,180,0,30),[17,8],[28,8],[31,11],...arc(32,22,1,180,0,30),[33,6],[1,6]],
+  start:{a:[3,1],b:[3,6]},finish:{a:[1,25],b:[7,25],n:[0,1]},lab:{s:[3,.05],f:[4,29.35]}},
+ {id:'caracol',name:'Caracol',
+  outer:[[1,1],[36,1],[39,4],[39,26],[36,29],[4,29],[1,26],[1,11],[4,8],[29,8],[32,11],[32,19],[29,22],[8,22],[8,15],...arc(27,14,1,90,-90,30),[6,13],[6,24],[34,24],[34,6],[1,6]],
+  start:{a:[3,1],b:[3,6]},finish:{a:[12,15],b:[12,22],n:[-1,0]},lab:{s:[3,.05],f:[12,22.55]}}
 ];
 const NAMES=['Ann','Bert','Carla','Dani'];
 
@@ -551,7 +558,7 @@ const PFX='carrera-vectores-v1-';
 const rid=n=>Array.from({length:n},()=>'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random()*31)]).join('');
 const myTok=(()=>{try{let t=localStorage.getItem('rv-tok');if(!t){t=rid(12);localStorage.setItem('rv-tok',t)}return t}catch(e){return rid(12)}})();
 let freshNext=false;
-function freshRoom(){clearTimeout(timer);S={track:setup.track,phase:'wait',turn:0,round:0,players:[],msg:''};hist=[];setTrack(S.track);winSeen=null;closeWin()}
+function freshRoom(){clearTimeout(timer);if(net&&net.role==='host'){setup.track=TRACKS[Math.floor(Math.random()*TRACKS.length)].id;setup.rnd=true;buildSetup()}S={track:setup.track,phase:'wait',turn:0,round:0,players:[],msg:''};hist=[];setTrack(S.track);winSeen=null;closeWin()}
 let net=null,RM=null,stopPeers=null,hostSeq=0,lastSent='',lastLob='',lobby=[],hostSeen=false;
 function mine(pl){if(!pl||pl.cpu)return false;if(!net)return true;if(net.role==='guest')return pl.tok===myTok;return !pl.tok||pl.tok===myTok||!lobby.some(l=>l.tok===pl.tok)}
 const setNet=t=>{$('netmsg').textContent=t||''};
@@ -648,6 +655,7 @@ function netUI(){
  $('joinbox').hidden=!!net;
  if(host){$('code').textContent=net.code.toUpperCase();const url=ART+'#sala-'+net.code;$('link').textContent=url;
   if($('qr').dataset.u!==url){$('qr').dataset.u=url;try{const q=qrcode(0,'M');q.addData(url);q.make();$('qr').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){$('qr').textContent=''}}
+  {const t=TRACKS.find(t=>t.id===setup.track);$('pista').innerHTML=`Pista: <b>${esc(t?t.name:'')}</b> ${setup.rnd?'· elegida al azar; puedes cambiarla arriba.':''}`}
   $('lob').innerHTML=lobby.length?lobby.map(l=>`<li><span class="nm">${esc(l.name)}</span><span class="st">conectado</span></li>`).join(''):'<li class="st" style="margin-left:0">Nadie todavía.</li>'}
  const nl=$('netline');nl.hidden=!net;
  if(net)nl.innerHTML=`<span>Sala <b>${esc(net.code.toUpperCase())}</b>${guest?' · eres '+esc(net.name):' · anfitrión'} · ${lobby.length} ${lobby.length===1?'celular':'celulares'}</span><button type="button" id="leave">Salir</button>`}
@@ -677,7 +685,7 @@ $('pad').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)
 $('undo').addEventListener('click',undo);
 $('hint').addEventListener('click',()=>{if(S.phase!=='race'||cur().cpu)return;const t=suggest();S.hint=t;S.msg=t?`Sugerencia: mover (${t[0]-last(cur().path)[0]}, ${t[1]-last(cur().path)[1]}), por la ruta más corta a la meta.`:'No hay ruta segura a la meta desde aquí.';update()});
 $('go').addEventListener('click',()=>{if(net&&net.role==='guest')return;newGame()});
-$('tracks').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){setup.track=b.dataset.t;buildSetup()}});
+$('tracks').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){setup.track=b.dataset.t;setup.rnd=false;buildSetup();if(S.phase==='wait'&&!(net&&net.role==='guest')){S.track=setup.track;setTrack(S.track);update()}}});
 $('np').addEventListener('change',e=>{setup.n=+e.target.value;buildSetup()});
 $('prows').addEventListener('input',e=>{const id=e.target.id,i=+id.slice(1);if(id[0]==='n')setup.players[i].name=e.target.value;if(id[0]==='c')setup.players[i].cpu=e.target.value==='c'});
 $('prows').addEventListener('change',e=>{const id=e.target.id,i=+id.slice(1);if(id[0]==='c')setup.players[i].cpu=e.target.value==='c'});
