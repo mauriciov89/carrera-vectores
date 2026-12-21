@@ -433,7 +433,8 @@ function panel(){
  const pl=S.players[S.turn],turn=$('turn');
  const over=S.phase==='over';
  turn.style.setProperty('--pc',over?'var(--line)':C(S.turn));
- if(over){const wi=S.players.findIndex(p=>S.winners&&S.winners[0]===p.name);
+ if(S.phase==='wait'){$('who').innerHTML=`<span class="dot" style="--c:var(--line)"></span>Sala nueva: esperando jugadores`;$('facts').innerHTML='';$('pad').innerHTML=''}
+ else if(over){const wi=S.players.findIndex(p=>S.winners&&S.winners[0]===p.name);
   $('who').innerHTML=S.winners&&S.winners.length?`<span class="dot" style="--c:${C(wi)}"></span>${S.winners.length>1?'Empate':'Gana '+esc(S.winners[0])}`:'Sin ganador';
   $('facts').textContent='Partida terminada. Empieza otra abajo o deshaz el último movimiento.';$('pad').innerHTML=''}
  else{
@@ -485,6 +486,8 @@ const ART=location.origin+location.pathname;
 const PFX='carrera-vectores-v1-';
 const rid=n=>Array.from({length:n},()=>'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random()*31)]).join('');
 const myTok=(()=>{try{let t=localStorage.getItem('rv-tok');if(!t){t=rid(12);localStorage.setItem('rv-tok',t)}return t}catch(e){return rid(12)}})();
+let freshNext=false;
+function freshRoom(){clearTimeout(timer);S={track:setup.track,phase:'wait',turn:0,round:0,players:[],msg:''};hist=[];setTrack(S.track);winSeen=null;closeWin()}
 let net=null,RM=null,stopPeers=null,hostSeq=0,lastSent='',lastLob='',lobby=[],hostSeen=false;
 function mine(pl){if(!pl||pl.cpu)return false;if(!net)return true;if(net.role==='guest')return pl.tok===myTok;return !pl.tok||pl.tok===myTok||!lobby.some(l=>l.tok===pl.tok)}
 const setNet=t=>{$('netmsg').textContent=t||''};
@@ -497,8 +500,8 @@ function unpack(g){const num=v=>Number.isFinite(+v)?+v:0,pt=a=>Array.isArray(a)?
  const players=(Array.isArray(g.players)?g.players:[]).slice(0,4).map(p=>{const f=Array.isArray(p.path)?p.path.slice(0,800).map(num):[],path=[];for(let i=0;i+1<f.length;i+=2)path.push([f[i],f[i+1]]);
   const tags={};if(p.tags&&typeof p.tags==='object')for(const k in p.tags)if(/^\d+$/.test(k))tags[k]=p.tags[k]==='regresa'?'regresa':'fuera';
   return{name:clean(p.name,16)||'Jugador',cpu:!!p.cpu,tok:p.tok?clean(p.tok,20):null,path,out:p.out?{why:'hit',to:pt(p.out.to)}:null,fin:p.fin?{over:num(p.fin.over)}:null,off:p.off?{E:pt(p.off.E)}:null,tags}});
- const ph=['place','race','over'].includes(g.phase)?g.phase:'race';
- return{track:TRACKS.some(t=>t.id===g.track)?g.track:'horquilla',phase:players.length?ph:'over',turn:Math.min(Math.max(0,num(g.turn)|0),Math.max(0,players.length-1)),round:num(g.round)|0,msg:clean(g.msg,160),winners:Array.isArray(g.winners)?g.winners.map(w=>clean(w,16)):null,players,v:num(g.v),endId:g.endId?clean(g.endId,12):null}}
+ const ph=['place','race','over','wait'].includes(g.phase)?g.phase:'race';
+ return{track:TRACKS.some(t=>t.id===g.track)?g.track:'horquilla',phase:players.length?ph:'wait',turn:Math.min(Math.max(0,num(g.turn)|0),Math.max(0,players.length-1)),round:num(g.round)|0,msg:clean(g.msg,160),winners:Array.isArray(g.winners)?g.winners.map(w=>clean(w,16)):null,players,v:num(g.v),endId:g.endId?clean(g.endId,12):null}}
 /* Sala con PeerJS: la pantalla anfitriona es un "peer" con id fijo (prefijo + código) y cada celular se conecta directo a ella.
    Imita la forma de una sala: presence() comparte el estado propio, onPeers() entrega el de todos. */
 function peerRoom(code,role){return new Promise((resolve,reject)=>{
@@ -539,7 +542,7 @@ async function connect(code,role,name,tries){
  catch(e){RM=null;const c=e&&e.code;
   if(c==='taken'&&role==='host'&&tries){setNet('Recuperando la sala…');setTimeout(()=>connect(code,role,name,tries-1),5000);return false}
   setNet(c==='nolib'?'No se pudo cargar la conexión. Revisa tu internet y recarga la página.':c==='nohost'?'No se encontró esa sala. Revisa el código y que la pantalla principal siga abierta.':c==='taken'?'Ese código ya está en uso. Crea otra sala.':'No se pudo conectar. Revisa tu internet e inténtalo de nuevo.');return false}
- net={role,code,name};lobby=[];lastSent='';lastLob='';hostSeen=false;hostSeq=Math.max(hostSeq,S.v||0);
+ net={role,code,name};if(freshNext){freshNext=false;freshRoom()}lobby=[];lastSent='';lastLob='';hostSeen=false;hostSeq=Math.max(hostSeq,S.v||0);
  stopPeers=RM.onPeers(onPeers,()=>setNet('Se perdió la conexión con la sala. Vuelve a unirte.'));
  if(role==='host'){setNet('Sala creada. Esperando jugadores…')}
  else{RM.presence({role:'pl',name,tok:myTok,mv:null}).catch(()=>{});setNet('Conectado. Esperando al anfitrión…')}
@@ -585,13 +588,13 @@ function netUI(){
  const nl=$('netline');nl.hidden=!net;
  if(net)nl.innerHTML=`<span>Sala <b>${esc(net.code.toUpperCase())}</b>${guest?' · eres '+esc(net.name):' · anfitrión'} · ${lobby.length} ${lobby.length===1?'celular':'celulares'}</span><button type="button" id="leave">Salir</button>`}
 $('turn').addEventListener('click',e=>{if(e.target.id==='leave')leaveNet()});
-$('mk').addEventListener('click',()=>connect(rid(4),'host','anfitrión'));
+$('mk').addEventListener('click',()=>{freshNext=true;connect(rid(4),'host','anfitrión')});
 let saveT=0;function persist(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('rv-state',JSON.stringify({S,hist:hist.slice(-80),setup,net}))}catch(e){}},300)}
 $('join').addEventListener('click',()=>{const c=$('jcode').value.trim().toLowerCase(),n=clean($('jname').value,16);
  if(!/^[a-z0-9]{4}$/.test(c)){setNet('Escribe el código de 4 caracteres de la sala.');return}
  if(!n){setNet('Escribe tu nombre.');$('jname').focus();return}
  try{localStorage.setItem('rv-name',n)}catch(e){}
- connect(c,'guest',n).then(ok=>{if(ok)document.querySelector('.game').scrollIntoView({behavior:'smooth',block:'start'})})});
+ freshNext=true;connect(c,'guest',n).then(ok=>{if(ok)document.querySelector('.game').scrollIntoView({behavior:'smooth',block:'start'})})});
 $('goon').addEventListener('click',()=>{
  const ps=lobby.slice(0,4).map(l=>({name:l.name,cpu:false,tok:l.tok}));
  if($('mejuego').checked&&ps.length<4)ps.push({name:clean(setup.players[0].name,16)||'Anfitrión',cpu:false,tok:myTok});
